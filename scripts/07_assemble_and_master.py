@@ -186,35 +186,37 @@ def stereo_pan(mono: np.ndarray, pan: float = 0.0) -> np.ndarray:
 
 
 def synth_clock_tick(is_tock: bool = False, seed: int = 1, pan: float = 0.0) -> np.ndarray:
-    """Crisp mechanical watch/clock escapement tick or tock (wooden/brass transient, zero harsh beep)."""
+    """Punchy mechanical watch/clock escapement tick or tock tuned to cut cleanly through music on phone speakers."""
     rng = np.random.default_rng(seed)
-    dur = 0.032
+    dur = 0.055
     n = int(dur * SR)
     t = np.arange(n) / SR
     noise = rng.standard_normal(n)
 
     if not is_tock:
-        # Bright crisp "TICK"
-        b1, a1 = signal.butter(3, [1850 / (SR / 2), 2950 / (SR / 2)], btype="band")
-        b2, a2 = signal.butter(2, [4200 / (SR / 2), 6800 / (SR / 2)], btype="band")
-        body = signal.lfilter(b1, a1, noise) * np.exp(-t * 210) * 1.15
-        snap = signal.lfilter(b2, a2, noise) * np.exp(-t * 420) * 0.72
-        ping = np.sin(2 * np.pi * 2280 * t) * np.exp(-t * 300) * 0.28
-        sig = body + snap + ping
+        # Bright crisp "TICK" + warm wooden knock
+        b1, a1 = signal.butter(3, [1850 / (SR / 2), 3100 / (SR / 2)], btype="band")
+        b2, a2 = signal.butter(2, [4200 / (SR / 2), 7000 / (SR / 2)], btype="band")
+        body = signal.lfilter(b1, a1, noise) * np.exp(-t * 115) * 1.25
+        snap = signal.lfilter(b2, a2, noise) * np.exp(-t * 280) * 0.85
+        knock = np.sin(2 * np.pi * 780 * t) * np.exp(-t * 145) * 0.55
+        ping = np.sin(2 * np.pi * 2280 * t) * np.exp(-t * 220) * 0.36
+        sig = body + snap + knock + ping
     else:
-        # Slightly warmer/lower "TOCK"
-        b1, a1 = signal.butter(3, [1350 / (SR / 2), 2250 / (SR / 2)], btype="band")
-        b2, a2 = signal.butter(2, [3100 / (SR / 2), 5100 / (SR / 2)], btype="band")
-        body = signal.lfilter(b1, a1, noise) * np.exp(-t * 195) * 1.10
-        snap = signal.lfilter(b2, a2, noise) * np.exp(-t * 380) * 0.62
-        ping = np.sin(2 * np.pi * 1720 * t) * np.exp(-t * 270) * 0.26
-        sig = body + snap + ping
+        # Slightly warmer/lower "TOCK" + lower wooden knock
+        b1, a1 = signal.butter(3, [1350 / (SR / 2), 2350 / (SR / 2)], btype="band")
+        b2, a2 = signal.butter(2, [3100 / (SR / 2), 5200 / (SR / 2)], btype="band")
+        body = signal.lfilter(b1, a1, noise) * np.exp(-t * 115) * 1.22
+        snap = signal.lfilter(b2, a2, noise) * np.exp(-t * 280) * 0.78
+        knock = np.sin(2 * np.pi * 620 * t) * np.exp(-t * 145) * 0.55
+        ping = np.sin(2 * np.pi * 1720 * t) * np.exp(-t * 210) * 0.34
+        sig = body + snap + knock + ping
 
     # Fast 0.4ms click-free attack
     atk = max(1, int(0.0004 * SR))
     sig[:atk] *= np.linspace(0.0, 1.0, atk)
     mx = np.max(np.abs(sig)) + 1e-6
-    return stereo_pan((sig / mx) * 0.65, pan)
+    return stereo_pan((sig / mx) * 0.95, pan)
 
 
 def synth_foley(kind: str, seed: int = 42, pan: float = 0.0) -> np.ndarray:
@@ -225,57 +227,58 @@ def synth_foley(kind: str, seed: int = 42, pan: float = 0.0) -> np.ndarray:
         return synth_clock_tick(is_tock=True, seed=seed, pan=pan)
     if kind == "shutter":
         # Classic mechanical camera shutter (dual crisp click + brief curtain)
-        n = int(0.095 * SR)
+        n = int(0.11 * SR)
         t = np.arange(n) / SR
-        n1 = rng.standard_normal(n) * np.exp(-t * 260)
+        n1 = rng.standard_normal(n) * np.exp(-t * 210)
         b, a = signal.butter(2, [1500 / (SR / 2), 7000 / (SR / 2)], btype="band")
         c1 = signal.lfilter(b, a, n1)
         c2 = np.zeros(n)
-        d = int(0.028 * SR)
+        d = int(0.030 * SR)
         t2 = np.arange(n - d) / SR
-        c2[d:] = signal.lfilter(b, a, rng.standard_normal(n - d) * np.exp(-t2 * 310)) * 0.72
+        c2[d:] = signal.lfilter(b, a, rng.standard_normal(n - d) * np.exp(-t2 * 240)) * 0.80
         sig = c1 + c2
         sig /= (np.max(np.abs(sig)) + 1e-6)
-        return stereo_pan(sig * 0.55, pan)
+        return stereo_pan(sig * 0.90, pan)
     if kind == "paper_flip":
-        n = int(0.16 * SR)
+        n = int(0.19 * SR)
         t = np.linspace(0, 1, n)
         noise = rng.standard_normal(n)
-        b, a = signal.butter(2, [1200 / (SR / 2), 5200 / (SR / 2)], btype="band")
-        sig = signal.lfilter(b, a, noise) * (np.sin(np.pi * t) ** 1.4)
+        b, a = signal.butter(2, [1100 / (SR / 2), 5400 / (SR / 2)], btype="band")
+        sig = signal.lfilter(b, a, noise) * (np.sin(np.pi * t) ** 1.3)
         sig /= (np.max(np.abs(sig)) + 1e-6)
-        return stereo_pan(sig * 0.36, pan)
+        return stereo_pan(sig * 0.78, pan)
     if kind == "whoosh":
-        n = int(0.36 * SR)
+        n = int(0.40 * SR)
         t = np.linspace(0, 1, n)
         noise = rng.standard_normal(n)
-        b, a = signal.butter(3, [220 / (SR / 2), 2600 / (SR / 2)], btype="band")
-        sw = signal.lfilter(b, a, noise) * (np.sin(np.pi * t) ** 1.8)
+        b, a = signal.butter(3, [220 / (SR / 2), 2800 / (SR / 2)], btype="band")
+        sw = signal.lfilter(b, a, noise) * (np.sin(np.pi * t) ** 1.7)
         sw /= (np.max(np.abs(sw)) + 1e-6)
         left = sw * np.linspace(0.95, 0.45, n)
         right = sw * np.linspace(0.45, 0.95, n)
-        return np.stack([left, right], axis=-1).astype(np.float32) * 0.42
+        return np.stack([left, right], axis=-1).astype(np.float32) * 0.85
     if kind == "sub_drop":
-        n = int(0.55 * SR)
+        n = int(0.60 * SR)
         t = np.arange(n) / SR
-        freq = 120 * np.exp(-t * 5.2) + 38
+        freq = 128 * np.exp(-t * 5.0) + 38
         phase = 2 * np.pi * np.cumsum(freq) / SR
-        sig = np.sin(phase) * np.exp(-t * 5.5)
-        atk = int(0.006 * SR)
+        sig = np.sin(phase) * np.exp(-t * 4.8)
+        atk = int(0.005 * SR)
         sig[:atk] *= np.linspace(0.0, 1.0, atk)
-        return stereo_pan((sig * 0.58).astype(np.float32), 0.0)
+        return stereo_pan((sig * 0.88).astype(np.float32), 0.0)
     if kind == "chime":
-        n = int(1.65 * SR)
+        n = int(1.85 * SR)
         t = np.arange(n) / SR
         sig = (
-            np.sin(2 * np.pi * 523.25 * t) * 0.42 * np.exp(-t * 2.1)
-            + np.sin(2 * np.pi * 659.25 * t) * 0.32 * np.exp(-t * 2.3)
-            + np.sin(2 * np.pi * 783.99 * t) * 0.28 * np.exp(-t * 2.6)
-            + np.sin(2 * np.pi * 1046.5 * t) * 0.22 * np.exp(-t * 3.0)
+            np.sin(2 * np.pi * 523.25 * t) * 0.45 * np.exp(-t * 1.9)
+            + np.sin(2 * np.pi * 659.25 * t) * 0.34 * np.exp(-t * 2.1)
+            + np.sin(2 * np.pi * 783.99 * t) * 0.30 * np.exp(-t * 2.4)
+            + np.sin(2 * np.pi * 1046.5 * t) * 0.24 * np.exp(-t * 2.8)
         )
         atk = int(0.012 * SR)
         sig[:atk] *= np.linspace(0.0, 1.0, atk)
-        return stereo_pan((sig * 0.48).astype(np.float32), 0.0)
+        sig /= (np.max(np.abs(sig)) + 1e-6)
+        return stereo_pan((sig * 0.82).astype(np.float32), 0.0)
     return synth_clock_tick(False, seed, pan)
 
 
@@ -288,118 +291,127 @@ def add_event(buf: np.ndarray, t_sec: float, clip: np.ndarray, gain: float):
 
 
 def main():
+    audio_only = "--audio-only" in sys.argv
     MONTH_DIR.mkdir(parents=True, exist_ok=True)
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
     OUT_MP4.parent.mkdir(parents=True, exist_ok=True)
 
     tl = json.loads(TIMELINE_PATH.read_text(encoding="utf-8"))
     segs = tl["segments"]
-
-    # 1. Verify all segments exist and probe actual durations
-    for s in segs:
-        p = SEG_DIR / f"{s['id']}.mp4"
-        if not p.exists():
-            raise FileNotFoundError(f"Missing segment: {p}")
-        s["actual_dur"] = round(probe_dur(p), 4)
-        s["path"] = str(p)
-
-    # 2. Hierarchical assembly: per-month sub-videos first (keeps every xfade graph tiny!)
-    intro_seg = segs[0]
-    outro_seg = segs[-1]
-    active_months = tl["active_months"]
-    month_clips = []  # (path, dur, trans_in, trans_dur)
-    month_local_starts: dict[int, dict[str, float]] = {}
-
-    month_clips.append((Path(intro_seg["path"]), intro_seg["actual_dur"], "none", 0.0))
-
-    def compute_expected_starts(clips_list: list[tuple[Path, float, str, float]]) -> tuple[list[float], float]:
-        sts = [0.0]
-        cd = clips_list[0][1]
-        for i in range(1, len(clips_list)):
-            _, di, tn, td = clips_list[i]
-            ov = min(td, cd * 0.40, di * 0.40) if tn not in ("none", "cut") and td > 0.02 else 0.0
-            if ov >= 0.03:
-                off = max(0.0, cd - ov)
-                sts.append(round(off, 4))
-                cd = off + di
-            else:
-                sts.append(round(cd, 4))
-                cd = cd + di
-        return sts, cd
-
-    print(f"Assembling {len(active_months)} monthly sub-videos...", flush=True)
-    for m in active_months:
-        m_segs = [s for s in segs if s["month"] == m and not s["id"] in ("intro_000", "outro_999")]
-        m_out = MONTH_DIR / f"month_{m:02d}.mp4"
-        clips_spec = []
-        for k, s in enumerate(m_segs):
-            # Inside month, first item uses no internal overlap; month boundary transition handled at outer level
-            t_in = s["transition_in"] if k > 0 else "none"
-            t_d = float(s["trans_dur"]) if k > 0 else 0.0
-            clips_spec.append((Path(s["path"]), s["actual_dur"], t_in, t_d))
-
-        exp_starts, exp_dur = compute_expected_starts(clips_spec)
-        reused = False
-        if m_out.exists():
-            try:
-                p_dur = probe_dur(m_out)
-                if abs(p_dur - exp_dur) < 0.35:
-                    local_starts = exp_starts
-                    m_dur = round(p_dur, 4)
-                    reused = True
-                else:
-                    m_out.unlink(missing_ok=True)
-            except Exception:
-                m_out.unlink(missing_ok=True)
-        if not reused:
-            local_starts = join_clips_with_xfade(clips_spec, m_out)
-            m_dur = round(probe_dur(m_out), 4)
-        month_local_starts[m] = {s["id"]: ls for s, ls in zip(m_segs, local_starts)}
-        # Transition into this month from the previous block (use month card's transition)
-        card = m_segs[0]
-        month_clips.append((m_out, m_dur, card["transition_in"], float(card["trans_dur"])))
-        tag = " (cached)" if reused else ""
-        print(f"  month_{m:02d}.mp4: {len(m_segs)} segs -> {m_dur:.2f}s{tag}", flush=True)
-
-    month_clips.append((Path(outro_seg["path"]), outro_seg["actual_dur"], outro_seg["transition_in"], float(outro_seg["trans_dur"])))
-
     silent_mp4 = ROOT / "work" / "video_silent.mp4"
-    print(f"Joining Intro + {len(active_months)} months + Outro -> {silent_mp4.name}...", flush=True)
-    outer_starts = join_clips_with_xfade(month_clips, silent_mp4)
-    total_dur = probe_dur(silent_mp4)
-    print(f"Silent master assembled: {total_dur:.2f}s", flush=True)
 
-    # 3. Compute exact global start timestamp for every segment & every tile/cut reveal
-    seg_global_start: dict[str, float] = {}
-    seg_global_start["intro_000"] = outer_starts[0]
-    for idx_m, m in enumerate(active_months):
-        m_g0 = outer_starts[1 + idx_m]
-        for sid, ls in month_local_starts[m].items():
-            seg_global_start[sid] = round(m_g0 + ls, 4)
-    seg_global_start["outro_999"] = outer_starts[-1]
+    if audio_only and silent_mp4.exists() and SFX_SYNC_OUT.exists():
+        cached_sync = json.loads(SFX_SYNC_OUT.read_text(encoding="utf-8"))
+        total_dur = probe_dur(silent_mp4)
+        seg_global_start = cached_sync["segment_starts"]
+        act2_start_t = float(cached_sync["act2_start_sec"])
+        act3_start_t = float(cached_sync["act3_start_sec"])
+        print(f"[AUDIO-ONLY] Reusing {silent_mp4.name} ({total_dur:.2f}s) and synced timestamps...", flush=True)
+    else:
+        # 1. Verify all segments exist and probe actual durations
+        for s in segs:
+            p = SEG_DIR / f"{s['id']}.mp4"
+            if not p.exists():
+                raise FileNotFoundError(f"Missing segment: {p}")
+            s["actual_dur"] = round(probe_dur(p), 4)
+            s["path"] = str(p)
 
-    # Locate exact pivot timestamp where Act 2 starts (music crossfade!)
-    act2_start_t = None
-    act3_start_t = None
-    for s in segs:
-        gt = seg_global_start[s["id"]]
-        if act2_start_t is None and s["act"] == 2:
-            act2_start_t = gt
-        if act3_start_t is None and s["act"] == 3:
-            act3_start_t = gt
-    if act2_start_t is None:
-        act2_start_t = total_dur * 0.45
-    if act3_start_t is None:
-        act3_start_t = total_dur * 0.72
+        # 2. Hierarchical assembly: per-month sub-videos first (keeps every xfade graph tiny!)
+        intro_seg = segs[0]
+        outro_seg = segs[-1]
+        active_months = tl["active_months"]
+        month_clips = []  # (path, dur, trans_in, trans_dur)
+        month_local_starts: dict[int, dict[str, float]] = {}
+
+        month_clips.append((Path(intro_seg["path"]), intro_seg["actual_dur"], "none", 0.0))
+
+        def compute_expected_starts(clips_list: list[tuple[Path, float, str, float]]) -> tuple[list[float], float]:
+            sts = [0.0]
+            cd = clips_list[0][1]
+            for i in range(1, len(clips_list)):
+                _, di, tn, td = clips_list[i]
+                ov = min(td, cd * 0.40, di * 0.40) if tn not in ("none", "cut") and td > 0.02 else 0.0
+                if ov >= 0.03:
+                    off = max(0.0, cd - ov)
+                    sts.append(round(off, 4))
+                    cd = off + di
+                else:
+                    sts.append(round(cd, 4))
+                    cd = cd + di
+            return sts, cd
+
+        print(f"Assembling {len(active_months)} monthly sub-videos...", flush=True)
+        for m in active_months:
+            m_segs = [s for s in segs if s["month"] == m and not s["id"] in ("intro_000", "outro_999")]
+            m_out = MONTH_DIR / f"month_{m:02d}.mp4"
+            clips_spec = []
+            for k, s in enumerate(m_segs):
+                # Inside month, first item uses no internal overlap; month boundary transition handled at outer level
+                t_in = s["transition_in"] if k > 0 else "none"
+                t_d = float(s["trans_dur"]) if k > 0 else 0.0
+                clips_spec.append((Path(s["path"]), s["actual_dur"], t_in, t_d))
+
+            exp_starts, exp_dur = compute_expected_starts(clips_spec)
+            reused = False
+            if m_out.exists():
+                try:
+                    p_dur = probe_dur(m_out)
+                    if abs(p_dur - exp_dur) < 0.35:
+                        local_starts = exp_starts
+                        m_dur = round(p_dur, 4)
+                        reused = True
+                    else:
+                        m_out.unlink(missing_ok=True)
+                except Exception:
+                    m_out.unlink(missing_ok=True)
+            if not reused:
+                local_starts = join_clips_with_xfade(clips_spec, m_out)
+                m_dur = round(probe_dur(m_out), 4)
+            month_local_starts[m] = {s["id"]: ls for s, ls in zip(m_segs, local_starts)}
+            # Transition into this month from the previous block (use month card's transition)
+            card = m_segs[0]
+            month_clips.append((m_out, m_dur, card["transition_in"], float(card["trans_dur"])))
+            tag = " (cached)" if reused else ""
+            print(f"  month_{m:02d}.mp4: {len(m_segs)} segs -> {m_dur:.2f}s{tag}", flush=True)
+
+        month_clips.append((Path(outro_seg["path"]), outro_seg["actual_dur"], outro_seg["transition_in"], float(outro_seg["trans_dur"])))
+
+        print(f"Joining Intro + {len(active_months)} months + Outro -> {silent_mp4.name}...", flush=True)
+        outer_starts = join_clips_with_xfade(month_clips, silent_mp4)
+        total_dur = probe_dur(silent_mp4)
+        print(f"Silent master assembled: {total_dur:.2f}s", flush=True)
+
+        # 3. Compute exact global start timestamp for every segment & every tile/cut reveal
+        seg_global_start: dict[str, float] = {}
+        seg_global_start["intro_000"] = outer_starts[0]
+        for idx_m, m in enumerate(active_months):
+            m_g0 = outer_starts[1 + idx_m]
+            for sid, ls in month_local_starts[m].items():
+                seg_global_start[sid] = round(m_g0 + ls, 4)
+        seg_global_start["outro_999"] = outer_starts[-1]
+
+        # Locate exact pivot timestamp where Act 2 starts (music crossfade!)
+        act2_start_t = None
+        act3_start_t = None
+        for s in segs:
+            gt = seg_global_start[s["id"]]
+            if act2_start_t is None and s["act"] == 2:
+                act2_start_t = gt
+            if act3_start_t is None and s["act"] == 3:
+                act3_start_t = gt
+        if act2_start_t is None:
+            act2_start_t = total_dur * 0.45
+        if act3_start_t is None:
+            act3_start_t = total_dur * 0.72
 
     # 4. Build synced SFX event list (fast-forward clock tick-tock in Act 1 -> thinning/soft in Act 2 -> silent in Act 3!)
     sfx_events = []
     tick_toggle = 0
 
     # Intro rhythmic cues: 2025->2026 flip + clock lead-in ticks into JAN
-    sfx_events.append({"t": 0.58, "sfx": "shutter", "gain": 0.50})
+    sfx_events.append({"t": 0.58, "sfx": "shutter", "gain": 0.78})
     for kt in [1.65, 1.95, 2.25, 2.55, 2.85, 3.15, 3.45]:
-        sfx_events.append({"t": round(kt, 3), "sfx": "tick" if tick_toggle % 2 == 0 else "tock", "gain": 0.46, "pan": -0.14 if tick_toggle % 2 == 0 else 0.14})
+        sfx_events.append({"t": round(kt, 3), "sfx": "tick" if tick_toggle % 2 == 0 else "tock", "gain": 0.76, "pan": -0.14 if tick_toggle % 2 == 0 else 0.14})
         tick_toggle += 1
 
     act2_spans = max(1.0, act3_start_t - act2_start_t)
@@ -410,15 +422,15 @@ def main():
 
         if stype == "card_month":
             if act == 1:
-                sfx_events.append({"t": round(gt, 3), "sfx": "whoosh", "gain": 0.48})
-                sfx_events.append({"t": round(gt + 0.04, 3), "sfx": "sub_drop", "gain": 0.44})
+                sfx_events.append({"t": round(gt, 3), "sfx": "whoosh", "gain": 0.82})
+                sfx_events.append({"t": round(gt + 0.04, 3), "sfx": "sub_drop", "gain": 0.78})
             elif act == 2:
-                sfx_events.append({"t": round(gt, 3), "sfx": "whoosh", "gain": 0.30})
+                sfx_events.append({"t": round(gt, 3), "sfx": "whoosh", "gain": 0.62})
             else:
-                sfx_events.append({"t": round(gt, 3), "sfx": "paper_flip", "gain": 0.16})
+                sfx_events.append({"t": round(gt, 3), "sfx": "paper_flip", "gain": 0.38})
         elif stype == "card_outro":
-            sfx_events.append({"t": round(gt + 0.05, 3), "sfx": "shutter", "gain": 0.22})
-            sfx_events.append({"t": round(gt + 0.18, 3), "sfx": "chime", "gain": 0.42})
+            sfx_events.append({"t": round(gt + 0.05, 3), "sfx": "shutter", "gain": 0.55})
+            sfx_events.append({"t": round(gt + 0.18, 3), "sfx": "chime", "gain": 0.78})
         elif act == 1:
             # Crisp mechanical fast-forward clock tick-tock on EVERY fast cut & Bento tile pop!
             reveals = s.get("tile_reveal_times", [0.0])
@@ -426,21 +438,21 @@ def main():
                 t_ev = gt + float(rt)
                 kind = "tick" if tick_toggle % 2 == 0 else "tock"
                 pan = -0.15 if tick_toggle % 2 == 0 else 0.15
-                sfx_events.append({"t": round(t_ev, 3), "sfx": kind, "gain": 0.50 if stype != "video_clip" else 0.38, "pan": pan})
-                # Accent camera shutter on flash entry or every 4th beat
+                sfx_events.append({"t": round(t_ev, 3), "sfx": kind, "gain": 0.82 if stype != "video_clip" else 0.68, "pan": pan})
+                # Accent camera shutter on flash entry or every 5th beat
                 if (stype == "photo_flash" and ri == 0) or (tick_toggle % 5 == 0 and stype != "video_clip"):
-                    sfx_events.append({"t": round(t_ev, 3), "sfx": "shutter", "gain": 0.26, "pan": 0.0})
+                    sfx_events.append({"t": round(t_ev, 3), "sfx": "shutter", "gain": 0.68, "pan": 0.0})
                 tick_toggle += 1
         elif act == 2:
             # Gradual deceleration: ticks thin out and fade softly into paper_flip / light shutter
             prog = max(0.0, min(1.0, (gt - act2_start_t) / act2_spans))
-            tick_gain = 0.32 * (1.0 - prog * 0.72)  # 0.32 -> ~0.09
+            tick_gain = 0.60 - prog * 0.36  # 0.60 -> 0.24
             reveals = s.get("tile_reveal_times", [0.0])
             for ri, rt in enumerate(reveals):
                 t_ev = gt + float(rt)
                 if stype == "photo_spread":
                     if prog < 0.75:
-                        sfx_events.append({"t": round(t_ev, 3), "sfx": "paper_flip", "gain": round(0.28 * (1.0 - prog * 0.4), 3), "pan": -0.1 if ri % 2 == 0 else 0.1})
+                        sfx_events.append({"t": round(t_ev, 3), "sfx": "paper_flip", "gain": round(0.68 - prog * 0.26, 3), "pan": -0.1 if ri % 2 == 0 else 0.1})
                     if prog < 0.55 and ri == 0:
                         sfx_events.append({"t": round(t_ev, 3), "sfx": "tick" if tick_toggle % 2 == 0 else "tock", "gain": round(tick_gain, 3), "pan": -0.12 if tick_toggle % 2 == 0 else 0.12})
                         tick_toggle += 1
@@ -449,7 +461,7 @@ def main():
                         sfx_events.append({"t": round(t_ev, 3), "sfx": "tick" if tick_toggle % 2 == 0 else "tock", "gain": round(tick_gain, 3), "pan": -0.12 if tick_toggle % 2 == 0 else 0.12})
                         tick_toggle += 1
                     else:
-                        sfx_events.append({"t": round(t_ev, 3), "sfx": "paper_flip", "gain": 0.14})
+                        sfx_events.append({"t": round(t_ev, 3), "sfx": "paper_flip", "gain": 0.42})
         # Act 3: ZERO ticking — pure serene Lo-fi Piano!
 
     # Pick the Month Chapter Card closest to 50% of actual total duration for balanced 2-Act music shift
@@ -503,8 +515,8 @@ def main():
         rms = float(np.sqrt(np.mean(x ** 2)) + 1e-6)
         return np.clip(x * (target_rms / rms), -0.98, 0.98)
 
-    a1_seg = norm_rms(a1_seg, 0.18)
-    a2_seg = norm_rms(a2_seg, 0.15)  # slightly gentler warm ending bed
+    a1_seg = norm_rms(a1_seg, 0.145)
+    a2_seg = norm_rms(a2_seg, 0.135)  # slightly gentler warm ending bed
 
     # Subtle low-pass warm sweep on Track 1 tail during crossfade
     sos_warm = signal.butter(3, 6200 / (SR / 2), btype="low", output="sos")
@@ -533,31 +545,50 @@ def main():
         clip = synth_foley(ev["sfx"], seed=100 + k, pan=float(ev.get("pan", 0.0)))
         add_event(sfx_bus, float(ev["t"]), clip, float(ev["gain"]))
 
-    # Gentle music micro-ducking around big whoosh/sub_drop transitions
+    # Crisp micro-ducking on music so ticks, shutters, and transitions punch cleanly through
     duck_env = np.ones(total_samples, dtype=np.float32)
     for ev in sfx_events:
-        if ev["sfx"] in ("whoosh", "sub_drop"):
-            c = int(round(float(ev["t"]) * SR))
-            w0, w1 = max(0, c - int(0.04 * SR)), min(total_samples, c + int(0.35 * SR))
+        kind = ev["sfx"]
+        c = int(round(float(ev["t"]) * SR))
+        if kind in ("whoosh", "sub_drop"):
+            w0, w1 = max(0, c - int(0.03 * SR)), min(total_samples, c + int(0.34 * SR))
             if w1 > w0:
-                duck_env[w0:w1] = np.minimum(duck_env[w0:w1], 0.84)
-    # Smooth duck envelope
-    duck_win = int(0.03 * SR)
+                duck_env[w0:w1] = np.minimum(duck_env[w0:w1], 0.62)
+        elif kind in ("tick", "tock", "shutter"):
+            w0, w1 = max(0, c - int(0.005 * SR)), min(total_samples, c + int(0.045 * SR))
+            if w1 > w0:
+                duck_env[w0:w1] = np.minimum(duck_env[w0:w1], 0.78)
+    # Smooth duck envelope (short 12ms window keeps transient punch crisp)
+    duck_win = int(0.012 * SR)
     if duck_win > 1:
         duck_env = np.convolve(duck_env, np.ones(duck_win, dtype=np.float32) / duck_win, mode="same")
 
-    mix = music_bus * duck_env[:, None] + sfx_bus * 0.72
+    sfx_scaled = sfx_bus * 1.45
+    # Quantitative per-act SFX vs Music level report
+    for label, t0, t1 in [
+        ("Act 1", 0.0, act2_start_t),
+        ("Act 2", act2_start_t, act3_start_t),
+        ("Act 3", act3_start_t, total_dur),
+    ]:
+        i0, i1 = max(0, int(t0 * SR)), min(total_samples, int(t1 * SR))
+        if i1 > i0:
+            s_rms = float(np.sqrt(np.mean(sfx_scaled[i0:i1] ** 2)))
+            s_pk = float(np.max(np.abs(sfx_scaled[i0:i1])))
+            m_rms = float(np.sqrt(np.mean((music_bus[i0:i1] * duck_env[i0:i1, None]) ** 2)))
+            print(f"  [LEVEL {label}] SFX rms={s_rms:.4f} peak={s_pk:.3f} | Music rms={m_rms:.4f}", flush=True)
+
+    mix = music_bus * duck_env[:, None] + sfx_scaled
     mix = np.tanh(mix * 1.05) * 0.94
 
     raw_mix_wav = AUDIO_DIR / "raw_mix.wav"
     wavfile.write(str(raw_mix_wav), SR, np.int16(np.clip(mix, -1.0, 1.0) * 32767))
 
-    # 7. Two-pass broadcast loudness mastering to -14 LUFS / -1.5 dBTP
-    print("Mastering audio to -14 LUFS / -1.5 dBTP (2-pass loudnorm)...", flush=True)
+    # 7. Two-pass broadcast loudness mastering to -14 LUFS / <= -1.5 dBTP (clean limiter protects AAC inter-sample peaks)
+    print("Mastering audio to -14 LUFS / <= -1.5 dBTP (2-pass loudnorm + limiter)...", flush=True)
     p1 = subprocess.run(
         [
             "ffmpeg", "-y", "-i", str(raw_mix_wav),
-            "-af", "loudnorm=I=-14:TP=-1.5:LRA=9:print_format=json",
+            "-af", "loudnorm=I=-14:TP=-2.0:LRA=9:print_format=json",
             "-f", "null", "-",
         ],
         capture_output=True, text=True, check=True,
@@ -567,10 +598,11 @@ def main():
     stats = json.loads(p1.stderr[js_start:js_end])
     master_wav = AUDIO_DIR / "master_audio.wav"
     ln_filter = (
-        f"loudnorm=I=-14:TP=-1.5:LRA=9:"
+        f"loudnorm=I=-14:TP=-2.0:LRA=9:"
         f"measured_I={stats['input_i']}:measured_TP={stats['input_tp']}:"
         f"measured_LRA={stats['input_lra']}:measured_thresh={stats['input_thresh']}:"
-        f"offset={stats['target_offset']}:linear=true:print_format=summary"
+        f"offset={stats['target_offset']}:linear=false:print_format=summary,"
+        f"alimiter=limit=0.794:attack=1:release=40:level=disabled"
     )
     subprocess.run(
         [
