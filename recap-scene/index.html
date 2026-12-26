@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>2026 — a year in motion</title>
+  <style>
+    @font-face {
+      font-family: "PoppinsLocal";
+      src: url("./fonts/Poppins-Medium.ttf") format("truetype");
+      font-weight: 500;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "PoppinsLocal";
+      src: url("./fonts/Poppins-SemiBold.ttf") format("truetype");
+      font-weight: 600;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "PoppinsLocal";
+      src: url("./fonts/Poppins-Bold.ttf") format("truetype");
+      font-weight: 700;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "PoppinsLocal";
+      src: url("./fonts/Poppins-ExtraBold.ttf") format("truetype");
+      font-weight: 800;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "InstrumentSerifLocal";
+      src: url("./fonts/InstrumentSerif-Regular.ttf") format("truetype");
+      font-weight: 400;
+      font-style: normal;
+      font-display: block;
+    }
+    @font-face {
+      font-family: "InstrumentSerifLocal";
+      src: url("./fonts/InstrumentSerif-Italic.ttf") format("truetype");
+      font-weight: 400;
+      font-style: italic;
+      font-display: block;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { background: #FAFBFF; overflow: hidden; }
+  </style>
+</head>
+<body>
+<script type="module">
+  import { ExplainerStage } from "/core/runtime/stage.js";
+  import { clamp, lerp, Easing } from "/core/runtime/motion.js";
+
+  const params = new URLSearchParams(window.location.search);
+  const CARD = params.get("card") || "overview";
+  const MONTH_NUM = Number(params.get("mn") || "3");
+  const MONTH_FULL_RAW = (params.get("mf") || "March").trim();
+  const MONTH_TITLE = MONTH_FULL_RAW.charAt(0).toUpperCase() + MONTH_FULL_RAW.slice(1).toLowerCase();
+  const ACT = Number(params.get("act") || "1");
+  const PARAM_DUR = params.get("dur") ? Number(params.get("dur")) : null;
+
+  const DEFAULT_DUR =
+    CARD === "intro" ? 3.8 :
+    CARD === "outro" ? 4.6 :
+    CARD === "month" ? (ACT === 1 ? 1.05 : ACT === 2 ? 1.25 : 1.55) :
+    14.0;
+  const DUR = PARAM_DUR || DEFAULT_DUR;
+
+  const FONT_SANS = '"PoppinsLocal", sans-serif';
+  const FONT_SERIF = '"InstrumentSerifLocal", Georgia, serif';
+
+  // Seasonal bright pastel mesh palettes — luminous daylight, zero dark gloom
+  function paletteForMonth(m) {
+    if (m === 0) {
+      return { base: "#FAFBFF", orbs: ["#93C5FD", "#FFB08E", "#FDE68A", "#DDD6FE"], accent: "#E05A47" };
+    }
+    if (m === 1 || m === 2) {
+      return { base: "#F7FAFF", orbs: ["#BAE6FD", "#FBCFE8", "#FEF08A", "#C7D2FE"], accent: "#2563EB" };
+    }
+    if (m === 3 || m === 4) {
+      return { base: "#FFFDF9", orbs: ["#FFAE8C", "#A7F3D0", "#93C5FD", "#FDE68A"], accent: "#EA580C" };
+    }
+    if (m >= 5 && m <= 7) {
+      return { base: "#FFFDF5", orbs: ["#FDE047", "#FDBA74", "#99F6E4", "#BAE6FD"], accent: "#D97706" };
+    }
+    if (m === 9 || m === 10) {
+      return { base: "#FFFBF4", orbs: ["#FDBA74", "#FECDD3", "#FEF3C7", "#FED7AA"], accent: "#C2410C" };
+    }
+    return { base: "#FFFDF8", orbs: ["#FFD4B2", "#FDE68A", "#EDE9FE", "#FECDD3"], accent: "#B45309" };
+  }
+
+  function hexToRgba(hex, alpha) {
+    const clean = hex.replace("#", "");
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+
+  // Smooth drifting pastel aurora mesh gradient — zero lines, zero grids, pure airy light
+  function drawAuroraMesh(ctx, W, H, t, pal, speed = 0.45, intensity = 0.56) {
+    ctx.fillStyle = pal.base;
+    ctx.fillRect(0, 0, W, H);
+
+    const anchors = [
+      { cx: 0.22, cy: 0.18, r: 0.72, ax: 0.10, ay: 0.08, ph: 0.0 },
+      { cx: 0.82, cy: 0.24, r: 0.68, ax: 0.09, ay: 0.10, ph: 1.7 },
+      { cx: 0.26, cy: 0.80, r: 0.76, ax: 0.10, ay: 0.09, ph: 3.1 },
+      { cx: 0.78, cy: 0.74, r: 0.70, ax: 0.08, ay: 0.08, ph: 4.6 },
+    ];
+    for (let i = 0; i < anchors.length; i++) {
+      const a = anchors[i];
+      const ox = (a.cx + Math.sin(t * speed + a.ph) * a.ax) * W;
+      const oy = (a.cy + Math.cos(t * speed * 0.85 + a.ph) * a.ay) * H;
+      const rad = a.r * W;
+      const g = ctx.createRadialGradient(ox, oy, 20, ox, oy, rad);
+      const col = pal.orbs[i % pal.orbs.length];
+      g.addColorStop(0, hexToRgba(col, intensity));
+      g.addColorStop(0.5, hexToRgba(col, intensity * 0.36));
+      g.addColorStop(1, hexToRgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // Subtle soft white luminous veil in center so ink & photos stay effortlessly crisp
+    const veil = ctx.createRadialGradient(W * 0.5, H * 0.5, 40, W * 0.5, H * 0.5, W * 0.75);
+    veil.addColorStop(0, "rgba(255,255,255,0.44)");
+    veil.addColorStop(1, "rgba(255,255,255,0.08)");
+    ctx.fillStyle = veil;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Cover-cropped rounded floating photo card with soft daylight shadow & specular white glass rim
+  function drawPhotoCard(ctx, img, cx, cy, w, h, radius, opts = {}) {
+    const {
+      alpha = 1,
+      scale = 1,
+      rotate = 0,
+      innerZoom = 1.0,
+      shadowBlur = 46,
+      shadowY = 22,
+      shadowAlpha = 0.16,
+      borderWidth = 4,
+    } = opts;
+    if (!img || !img.complete || img.naturalWidth === 0 || alpha <= 0.01) return;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.translate(cx, cy);
+    if (rotate) ctx.rotate(rotate);
+    if (scale !== 1) ctx.scale(scale, scale);
+
+    // Diffused daylight elevation shadow
+    ctx.save();
+    ctx.shadowColor = `rgba(15, 23, 42, ${shadowAlpha})`;
+    ctx.shadowBlur = shadowBlur;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = shadowY;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.5, -h * 0.5, w, h, radius);
+    ctx.fill();
+    ctx.restore();
+
+    // Clipped cover-fit image inside rounded corners
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(-w * 0.5, -h * 0.5, w, h, radius);
+    ctx.clip();
+
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    const coverScale = Math.max(w / iw, h / ih) * innerZoom;
+    const dw = iw * coverScale;
+    const dh = ih * coverScale;
+    // Slight upper bias (0.40) so portraits never clip heads
+    const dx = -dw * 0.5;
+    const dy = -(dh - h) * 0.40 - h * 0.5;
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+
+    // Specular frosted glass white rim (clean, no dark border!)
+    if (borderWidth > 0) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+      ctx.lineWidth = borderWidth;
+      ctx.beginPath();
+      ctx.roundRect(-w * 0.5 + borderWidth * 0.5, -h * 0.5 + borderWidth * 0.5, w - borderWidth, h - borderWidth, radius - borderWidth * 0.35);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => resolve(null);
+      im.src = src;
+    });
+  }
+
+  // Decide which hero thumbnails to preload
+  const thumbPaths = new Set();
+  if (CARD === "intro" || CARD === "overview") {
+    ["intro_1.jpg", "intro_2.jpg", "intro_3.jpg", "intro_4.jpg"].forEach((f) => thumbPaths.add(f));
+  }
+  if (CARD === "month") {
+    thumbPaths.add(`month_${String(MONTH_NUM).padStart(2, "0")}.jpg`);
+  }
+  if (CARD === "overview") {
+    thumbPaths.add("month_01.jpg");
+    thumbPaths.add("month_06.jpg");
+    thumbPaths.add("month_12.jpg");
+  }
+
+  const images = {};
+  await Promise.all([
+    document.fonts.ready,
+    ...Array.from(thumbPaths).map(async (fname) => {
+      images[fname] = await loadImage(`./thumbs/${fname}`);
+    }),
+  ]);
+
+  function drawIntro(t, dur, st) {
+    const ctx = st.ctx;
+    const W = st.W;
+    const H = st.H;
+    const pal = paletteForMonth(0);
+
+    drawAuroraMesh(ctx, W, H, t, pal, 0.55, 0.62);
+
+    // 4 floating rounded real-photo tiles framing upper & lower bands (clear of center text y=680..1180!)
+    const tileConfigs = [
+      { key: "intro_1.jpg", x: 245, y: 380, w: 300, h: 360, rot: -0.075, delay: 0.08, dx: -16, dy: 14 },
+      { key: "intro_2.jpg", x: 830, y: 405, w: 280, h: 340, rot: 0.07, delay: 0.18, dx: 14, dy: -16 },
+      { key: "intro_3.jpg", x: 255, y: 1495, w: 280, h: 335, rot: 0.06, delay: 0.28, dx: -14, dy: -12 },
+      { key: "intro_4.jpg", x: 825, y: 1475, w: 300, h: 355, rot: -0.065, delay: 0.36, dx: 16, dy: 12 },
+    ];
+
+    for (const tc of tileConfigs) {
+      const pIn = Easing.easeOutBack(clamp((t - tc.delay) / 0.65, 0, 1));
+      const floatX = Math.sin(t * 0.85 + tc.delay * 9) * tc.dx * 0.55;
+      const floatY = Math.cos(t * 0.72 + tc.delay * 7) * tc.dy * 0.55;
+      drawPhotoCard(
+        ctx,
+        images[tc.key],
+        tc.x + floatX,
+        tc.y + floatY + lerp(36, 0, clamp(pIn, 0, 1)),
+        tc.w,
+        tc.h,
+        32,
+        {
+          alpha: clamp((t - tc.delay) / 0.40, 0, 1),
+          scale: lerp(0.84, 1.0, clamp(pIn, 0, 1)),
+          rotate: tc.rot + Math.sin(t * 0.6 + tc.delay * 5) * 0.015,
+          innerZoom: lerp(1.0, 1.07, clamp(t / dur, 0, 1)),
+          shadowBlur: 44,
+          shadowY: 20,
+          shadowAlpha: 0.15,
+          borderWidth: 5,
+        }
+      );
+    }
+
+    // Centerpiece clean typography — pure obsidian ink on luminous pastel mesh, ZERO lines or pills
+    const zoom = lerp(1.03, 1.0, Easing.easeOutCubic(clamp(t / dur, 0, 1)));
+    st.useCamera({ zoom, t, seed: 2026 }, () => {
+      const show2026 = t >= 0.56;
+      const yrText = show2026 ? "2026" : "2025";
+      const yrEnter = Easing.easeOutQuart(clamp((t - 0.08) / 0.50, 0, 1));
+      const flipPop = show2026
+        ? lerp(0.92, 1.0, Easing.easeOutBack(clamp((t - 0.56) / 0.42, 0, 1)))
+        : 1.0;
+
+      ctx.save();
+      ctx.translate(W * 0.5, 865 + lerp(28, 0, yrEnter));
+      ctx.scale(flipPop, flipPop);
+      st.drawText(yrText, 0, 0, {
+        size: 256,
+        weight: 800,
+        family: FONT_SANS,
+        color: "#0F172A",
+        align: "center",
+        baseline: "middle",
+        alpha: yrEnter,
+        letterSpacing: -8,
+        role: "headline",
+      });
+      ctx.restore();
+
+      const pSub = Easing.easeOutCubic(clamp((t - 0.72) / 0.60, 0, 1));
+      st.drawText("a year in motion", W * 0.5, 1058 + lerp(22, 0, pSub), {
+        size: 92,
+        weight: 400,
+        style: "italic",
+        family: FONT_SERIF,
+        color: pal.accent,
+        align: "center",
+        baseline: "middle",
+        alpha: pSub,
+        letterSpacing: 1,
+        maxWidth: st.safe.w - 40,
+        role: "subhead",
+      });
+    });
+
+    // Subtle soft airy pearl flash right as 2025 flips to 2026
+    const flash = Math.max(0, 1 - Math.abs(t - 0.56) / 0.09) * 0.42;
+    if (flash > 0.01) {
+      ctx.fillStyle = `rgba(255,255,255,${flash.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawMonthCard(t, dur, st, opts) {
+    const { num, title, act } = opts;
+    const ctx = st.ctx;
+    const W = st.W;
+    const H = st.H;
+    const pal = paletteForMonth(num);
+
+    drawAuroraMesh(ctx, W, H, t + num * 1.1, pal, act === 1 ? 0.65 : 0.40, 0.58);
+
+    const enter = Easing.easeOutQuart(clamp(t / (act === 1 ? 0.28 : 0.42), 0, 1));
+    const thumbKey = `month_${String(num).padStart(2, "0")}.jpg`;
+    const heroImg = images[thumbKey];
+
+    // Floating hero photo card (rounded 38px, daylight shadow, clean white glass rim, ZERO text overlap)
+    drawPhotoCard(
+      ctx,
+      heroImg,
+      W * 0.5,
+      690 + lerp(act === 1 ? 42 : 28, 0, enter),
+      660,
+      780,
+      38,
+      {
+        alpha: clamp(enter * 1.15, 0, 1),
+        scale: lerp(act === 1 ? 0.90 : 0.94, 1.0, enter),
+        rotate: 0,
+        innerZoom: lerp(1.0, 1.06, Easing.easeInOutSine ? Easing.easeInOutSine(clamp(t / dur, 0, 1)) : clamp(t / dur, 0, 1)),
+        shadowBlur: 56,
+        shadowY: 26,
+        shadowAlpha: 0.16,
+        borderWidth: 5,
+      }
+    );
+
+    // Clean modern editorial typography underneath — ZERO lines, ZERO timeline bar, ZERO badges
+    const textEnter = Easing.easeOutCubic(clamp((t - 0.08) / (act === 1 ? 0.28 : 0.44), 0, 1));
+    st.drawText(title, W * 0.5, 1265 + lerp(28, 0, textEnter), {
+      size: 162,
+      weight: 400,
+      style: "italic",
+      family: FONT_SERIF,
+      color: "#111827",
+      align: "center",
+      baseline: "middle",
+      alpha: textEnter,
+      letterSpacing: 1,
+      maxWidth: st.safe.w - 40,
+      role: "headline",
+    });
+
+    const yrAlpha = Easing.easeOutCubic(clamp((t - 0.14) / 0.36, 0, 1));
+    st.drawText("2026", W * 0.5, 1396 + lerp(14, 0, yrAlpha), {
+      size: 34,
+      weight: 500,
+      family: FONT_SANS,
+      color: "#64748B",
+      align: "center",
+      baseline: "middle",
+      alpha: yrAlpha,
+      letterSpacing: 9,
+      role: "meta",
+    });
+  }
+
+  function drawOutro(t, dur, st) {
+    const ctx = st.ctx;
+    const W = st.W;
+    const H = st.H;
+    const pal = paletteForMonth(12);
+
+    drawAuroraMesh(ctx, W, H, t * 0.7, pal, 0.32, 0.62);
+
+    // Soft floating translucent pastel bokeh circles (pure light, no lines!)
+    const bokeh = [
+      { x: 0.18, y: 0.28, r: 95, c: "#FDE68A", sp: 22, ph: 0.2 },
+      { x: 0.84, y: 0.32, r: 120, c: "#FFD4B2", sp: 18, ph: 1.5 },
+      { x: 0.28, y: 0.76, r: 110, c: "#FECDD3", sp: 16, ph: 2.8 },
+      { x: 0.78, y: 0.70, r: 85, c: "#EDE9FE", sp: 24, ph: 4.1 },
+    ];
+    for (const b of bokeh) {
+      const bx = b.x * W + Math.sin(t * 0.5 + b.ph) * 28;
+      const by = b.y * H - t * b.sp * 0.4;
+      const g = ctx.createRadialGradient(bx, by, 4, bx, by, b.r);
+      g.addColorStop(0, hexToRgba(b.c, 0.38));
+      g.addColorStop(1, hexToRgba(b.c, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const enter = Easing.easeOutCubic(clamp((t - 0.15) / 0.80, 0, 1));
+    const zoom = lerp(1.03, 0.99, Easing.easeOutCubic(clamp(t / dur, 0, 1)));
+
+    st.useCamera({ zoom, t, seed: 2027 }, () => {
+      st.drawText("thank you,", W * 0.5, 845 + lerp(28, 0, enter), {
+        size: 138,
+        weight: 400,
+        style: "italic",
+        family: FONT_SERIF,
+        color: "#1F2937",
+        align: "center",
+        baseline: "middle",
+        alpha: enter,
+        letterSpacing: 1,
+        maxWidth: st.safe.w - 40,
+        role: "headline",
+      });
+
+      const p2 = Easing.easeOutCubic(clamp((t - 0.42) / 0.82, 0, 1));
+      st.drawText("2026.", W * 0.5, 1045 + lerp(24, 0, p2), {
+        size: 206,
+        weight: 800,
+        family: FONT_SANS,
+        color: "#111827",
+        align: "center",
+        baseline: "middle",
+        alpha: p2,
+        letterSpacing: -6,
+        role: "headline2",
+      });
+    });
+
+    // Smooth gentle fade to pure warm pearl white at the very end
+    const fadeOut = Easing.easeInCubic(clamp((t - (dur - 1.05)) / 1.0, 0, 1));
+    if (fadeOut > 0.005) {
+      ctx.fillStyle = `rgba(255,253,249,${fadeOut.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  const stage = new ExplainerStage({
+    id: `recap-2026-v2-${CARD}`,
+    title: "2026 — a year in motion",
+    duration: DUR,
+    fps: 30,
+    bg: "#FAFBFF",
+  });
+
+  stage.start((t, st) => {
+    if (CARD === "intro") {
+      drawIntro(t, DUR, st);
+    } else if (CARD === "outro") {
+      drawOutro(t, DUR, st);
+    } else if (CARD === "month") {
+      drawMonthCard(t, DUR, st, { num: MONTH_NUM, title: MONTH_TITLE, act: ACT });
+    } else {
+      // Overview reel for readcheck QA covering Intro, Act 1/2/3 Month Cards, and Outro
+      if (t < 3.5) {
+        drawIntro(t, 3.5, st);
+      } else if (t < 6.0) {
+        drawMonthCard(t - 3.5, 2.5, st, { num: 1, title: "January", act: 1 });
+      } else if (t < 8.5) {
+        drawMonthCard(t - 6.0, 2.5, st, { num: 6, title: "June", act: 2 });
+      } else if (t < 10.8) {
+        drawMonthCard(t - 8.5, 2.3, st, { num: 12, title: "December", act: 3 });
+      } else {
+        drawOutro(t - 10.8, 3.2, st);
+      }
+    }
+  });
+</script>
+</body>
+</html>
