@@ -34,3 +34,9 @@ Hybrid video recap pipeline combining **`explainer-video`** (deterministic HTML5
 6. `scripts/06_render_video_segments.py` — Mutes, smart-frames, grades, and stamps all MP4 video highlights.
 7. `scripts/07_assemble_and_master.py` — Batched hierarchical `xfade` assembly, post-`xfade` clock-tick SFX synthesis, 2-Act music crossfade, 2-pass `-14 LUFS` mastering, and final mux.
 8. `scripts/08_make_previews.py` — Extracts 12 representative frames and builds bright studio contact sheets.
+
+## Reusable Antigravity Skill
+This workflow is packaged as a reusable skill at [`.agents/skills/personal-video-recap/SKILL.md`](./.agents/skills/personal-video-recap/SKILL.md) (with mandatory live online trend research on every run before designing):
+- `references/visual-trends-checklist.md` — Search templates, modern bright aesthetic standards, anti-patterns, and verified Google Fonts.
+- `references/audio-and-pitfalls.md` — Phone-ready SFX synthesis, Archive.org CC music discovery, `-14.0 LUFS` + limiter mastering, and 10 production pitfalls.
+
