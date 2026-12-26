@@ -458,6 +458,8 @@
     bg: "#FAFBFF",
   });
 
+  window.seek = (t) => stage.seekTo(t);
+  window.ready = Promise.resolve();
   stage.start((t, st) => {
     if (CARD === "intro") {
       drawIntro(t, DUR, st);
